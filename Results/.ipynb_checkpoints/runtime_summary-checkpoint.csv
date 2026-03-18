@@ -1,0 +1,2 @@
+model,source,seed,opt,visit_type,censor_rate,d_model,num_decoder_layers,n_epoch,batch_size,train_time_sec,peak_mem_mb,peak_mem_gb,total_params
+ToE,ToE,3,none,all,0.4,32,7,50,32,152.21678735199384,29.65771484375,0.02896261215209961,66028

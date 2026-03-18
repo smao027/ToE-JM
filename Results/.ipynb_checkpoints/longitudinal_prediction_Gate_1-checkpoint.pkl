@@ -1,0 +1,14 @@
+AUC Score (Model):
+[[   nan, 0.7101, 0.766 , 0.7724, 0.7471, 0.7338]]
+
+Integrated AUC Score (Model):
+[nan]
+
+Brier ScorAUC_arraye (Model):
+[[0.235 , 0.3252, 0.4182, 0.4824, 0.5693, 0.6829]]
+
+Integrated Brier Score (Model):
+[0.509]
+
+Longitudinal MSE:
+[0.0938, 0.1731, 0.116 ]
