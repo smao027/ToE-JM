@@ -11,7 +11,7 @@ import time
 sys.path.append('..')
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
-from Functions.metrics import (AUC, Brier, MSE)
+from Functions.metrics import (MSE, AUC, Brier)
 from Models.Gate import (Transformer2, Transformer1, Transformer3)
 from Simulations.data_simulation_JM import simulate_JM_base
 from Simulations.data_simulation_toe import simulate_toe_base
@@ -29,7 +29,6 @@ def count_params(module, trainable_only=False):
 
 def pad_stack(vec_list, fill=np.nan):
 
-    # 找最大长度（兼容 1D / 2D）
     L = max(v.shape[-1] for v in vec_list)
 
     out = np.full((len(vec_list), L), fill, dtype=float)
@@ -37,16 +36,12 @@ def pad_stack(vec_list, fill=np.nan):
     for i, v in enumerate(vec_list):
 
         v = np.asarray(v)
-
-        # ✅ 如果是 (B, N) → 自动对 batch 求平均
         if v.ndim == 2:
             v = np.nanmean(v, axis=0)
 
-        # ✅ 如果是 (H, 1, N) 这种奇怪 attention shape
         elif v.ndim > 2:
             v = np.nanmean(v.reshape(-1, v.shape[-1]), axis=0)
 
-        # 现在 v 必须是 (N,)
         out[i, :v.shape[0]] = v
 
     return out
@@ -64,13 +59,12 @@ def print_params_breakdown(model):
     
 def data_preprocessing(source, seed, args):
     if source == 'JM':
-        ##Load Data
+
         data, true_df = simulate_JM_base(I=1000, obstime = [0,1,2,3,4,5,6,7,8,9,10], miss_rate=0, opt="none", seed=seed)
         data = data[data["obstime"] <= data["time"]].reset_index(drop=True)
-        #data = pd.read_pickle('../data/simulated_data.pkl')
+
         I = data['id'].nunique()
 
-        ## split train/test
 
         id_event = data.groupby("id")["event"].max()
         ids_event1 = id_event[id_event == 1].index.values
@@ -98,13 +92,6 @@ def data_preprocessing(source, seed, args):
         train_data = data[data["id"].isin(train_id)]
         vali_data = data[data["id"].isin(vali_id)]
         test_data = data[data["id"].isin(test_id)]
-        # random_id = range(I) #np.random.permutation(range(I))
-        # train_id = random_id[0:int(0.7*I)]
-        # test_id = random_id[int(0.7*I):I]
-
-        # train_data = data[data["id"].isin(train_id)]
-        # test_data = data[data["id"].isin(test_id)]
-
     
         minmax_scaler = MinMaxScaler(feature_range=(-1,1))
         train_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.fit_transform(train_data.loc[:,["Y1","Y2","Y3"]])
@@ -116,8 +103,6 @@ def data_preprocessing(source, seed, args):
         valid_ids = data['id'].value_counts()
         valid_ids = valid_ids[valid_ids > 1].index  # Only keep IDs with more than one record
         data = data[data['id'].isin(valid_ids)].reset_index(drop=True)
-        #data = pd.read_pickle('../data/simulated_data.pkl')
-
 
         I = data['id'].nunique()
 
@@ -436,17 +421,20 @@ def main(args):
         long_pred = long_pred.detach().cpu().numpy()
         surv_pred = surv_pred.squeeze().detach().cpu().numpy()
         surv_pred = surv_pred.cumprod(axis=1)
-        auc, iauc = AUC(surv_pred, e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
+
+        auc, iauc = AUC_py(surv_pred, e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
         AUC_array[0, LT_index, :] = auc
         iAUC_array[0, LT_index] = iauc
-        true_auc, true_iauc = AUC(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
+        
+        true_auc, true_iauc = AUC_py(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
         true_AUC_array[0, LT_index, :] = true_auc
         true_iAUC_array[0, LT_index] = true_iauc
-        bs, ibs = Brier(surv_pred, e_tmp.numpy(), t_tmp.numpy(),
+
+        bs, ibs = Brier_py(surv_pred, e_tmp.numpy(), t_tmp.numpy(),
                             e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
         BS_array[0, LT_index, :] = bs
         iBS_array[0, LT_index] = ibs
-        true_bs, true_ibs = Brier(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(),
+        true_bs, true_ibs = Brier_py(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(),
                                e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
         true_BS_array[0, LT_index, :] = true_bs
         true_iBS_array[0, LT_index] = true_ibs
@@ -484,9 +472,8 @@ def main(args):
     long_obs = long_obs.filled(fill_value=np.nan)
     
     long_mse[0,:] = MSE(long_pred, long_obs)
-    print(long_mse)
-    save_path = f"../Results/{args.source}_summary_metric2_{args.censor}.csv"
-    runtime_save_path = "../Results/runtime_summary.csv"
+
+    save_path = f"../Results/{args.source}_summary_metric_{args.censor}.csv"
 
     df_metrics = pd.DataFrame({
         "model": [args.model],
@@ -503,39 +490,17 @@ def main(args):
         "MSE_list": [long_mse[0].tolist()]
     })
 
-    df_runtime = pd.DataFrame({
-        "model": [args.model],
-        "source": [args.source],
-        "seed": [args.seed],
-        "opt": [args.opt],
-        "visit_type": [args.visit_type],
-        "censor_rate": [args.censor],
-        "d_model": [args.d_model],
-        "num_decoder_layers": [args.num_decoder_layers],
-        "n_epoch": [args.n_epoch],
-        "batch_size": [args.batch_size],
-    
-        "train_time_sec": [train_time_sec],
-        "peak_mem_mb": [peak_mem_mb],
-        "peak_mem_gb": [peak_mem_gb],
-        "total_params": [total_params]
-    })
-    # 追加写入 (存在则追加，不覆盖)
     if not os.path.exists(save_path):
         df_metrics.to_csv(save_path, index=False, header=True)
     else:
         df_metrics.to_csv(save_path, index=False, mode='a', header=False)
-    # ===== 保存 runtime =====
-    if not os.path.exists(runtime_save_path):
-        df_runtime.to_csv(runtime_save_path, index=False, header=True)
-    else:
-        df_runtime.to_csv(runtime_save_path, index=False, mode='a', header=False)
+
 
     print("Evaluation complete. Metrics (lists) appended to JM_summary_metrics.csv")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Transformer JM Training Script")
+    parser = argparse.ArgumentParser(description="ToE Training Script")
     parser.add_argument("--source", type=str, default="ToE", help="Source of dataset")
     parser.add_argument("--model", type=str, default="ToE", help="Model")
     parser.add_argument("--d_long", type=int, default=3, help="Number of longitudinal outcomes")
@@ -548,7 +513,7 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--pred_steps", type=int, default=4)
     parser.add_argument("--dropout", type=float, default=0.0)
-    parser.add_argument('--opt', type=str, default='none', choices=['none', 'interaction', 'nonph', 'nonlinear'], help='Model option')
+    parser.add_argument('--opt', type=str, default='none', choices=['none', 'nonlinear'], help='Linear, nonlinear Simulation Setting')
     parser.add_argument("--censor", type=float, default=0.2)
     parser.add_argument('--visit_type', type=str, default='binomial', help='Fixed visit interval or continuous time binomial or continuous or all')
     parser.add_argument("--save_attn", action="store_true", help="If set, return and save attention heatmaps")
