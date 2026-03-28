@@ -1,0 +1,13 @@
+name: myenv3
+channels:
+  - defaults
+dependencies:
+  - matplotlib
+  - numpy=2.0.1
+  - pandas=2.2.3
+  - pip
+  - python==3.12.2
+  - scikit-learn
+  - lifelines
+  - rpy2
+  - scikit-survival
