@@ -1,13 +1,15 @@
-name: myenv3
+name: ToE_environment
 channels:
+  - conda-forge
   - defaults
 dependencies:
+  - python=3.12
+  - numpy
+  - pandas
   - matplotlib
-  - numpy=2.0.1
-  - pandas=2.2.3
-  - pip
-  - python==3.12.2
   - scikit-learn
   - lifelines
-  - rpy2
   - scikit-survival
+  - pip
+  - pip:
+      - torch

@@ -21,9 +21,7 @@ def get_integrated(x, times):
 
 def MSE(y, yhat):
     mse = np.square(y-yhat)
-    with warnings.catch_warnings():
-        warnings.filterwarnings(action='ignore', message='Mean of empty slice')
-        mse = np.nanmean(mse, axis=1) # average over time
+    mse = np.nanmean(mse, axis=1) # average over time
     mse = np.nanmean(mse, axis=0) # average over subj
     return mse
 
@@ -207,7 +205,7 @@ def AUC(
     elif np.sum(valid) == 1:
         iauc = aucs[valid][0]
     else:
-        iauc = np.trapz(aucs[valid], pred_times[valid]) / (pred_times[valid][-1] - pred_times[valid][0])
+        iauc = np.trapezoid(aucs[valid], pred_times[valid]) / (pred_times[valid][-1] - pred_times[valid][0])
 
     return aucs, iauc
 
@@ -244,7 +242,7 @@ def Brier(preds, event_test, time_test, event_train, time_train, LT, pred_times)
     else:
         x = pred_times[valid]
         y = bs[valid]
-        ibs = float(np.trapz(y, x) / (x[-1] - x[0]))
+        ibs = float(np.trapezoid(y, x) / (x[-1] - x[0]))
 
     return bs, ibs
 

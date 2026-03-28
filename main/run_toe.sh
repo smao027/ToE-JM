@@ -37,7 +37,7 @@ SAVE_ATTN=false
 
 # VISIT_TYPE_LIST=("all")
 # Conda 环境
-CONDA_ENV="myenv3"
+CONDA_ENV="ToE_environment"
 
 # ==============================
 #   主循环

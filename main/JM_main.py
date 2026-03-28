@@ -109,8 +109,8 @@ def data_preprocessing(source, seed, args):
         ids = np.array(sorted(data["id"].unique()))
 
         id_event = data.groupby("id")["event"].max()
-        ids_event1 = id_event[id_event == 1].index.values
-        ids_event0 = id_event[id_event == 0].index.values
+        ids_event1 = np.array(id_event[id_event == 1].index.to_numpy(), copy=True)
+        ids_event0 = np.array(id_event[id_event == 0].index.to_numpy(), copy=True)
     
         np.random.seed(seed)
         np.random.shuffle(ids_event1)
@@ -422,19 +422,19 @@ def main(args):
         surv_pred = surv_pred.squeeze().detach().cpu().numpy()
         surv_pred = surv_pred.cumprod(axis=1)
 
-        auc, iauc = AUC_py(surv_pred, e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
+        auc, iauc = AUC(surv_pred, e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
         AUC_array[0, LT_index, :] = auc
         iAUC_array[0, LT_index] = iauc
         
-        true_auc, true_iauc = AUC_py(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
+        true_auc, true_iauc = AUC(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(), np.array(pred_times))
         true_AUC_array[0, LT_index, :] = true_auc
         true_iAUC_array[0, LT_index] = true_iauc
 
-        bs, ibs = Brier_py(surv_pred, e_tmp.numpy(), t_tmp.numpy(),
+        bs, ibs = Brier(surv_pred, e_tmp.numpy(), t_tmp.numpy(),
                             e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
         BS_array[0, LT_index, :] = bs
         iBS_array[0, LT_index] = ibs
-        true_bs, true_ibs = Brier_py(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(),
+        true_bs, true_ibs = Brier(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(),
                                e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
         true_BS_array[0, LT_index, :] = true_bs
         true_iBS_array[0, LT_index] = true_ibs
@@ -470,7 +470,6 @@ def main(args):
     
     long_obs = np.ma.array(long_obs, mask=1-long_mask)
     long_obs = long_obs.filled(fill_value=np.nan)
-    
     long_mse[0,:] = MSE(long_pred, long_obs)
 
     save_path = f"../Results/{args.source}_summary_metric_{args.censor}.csv"
