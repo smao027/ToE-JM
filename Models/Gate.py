@@ -60,47 +60,6 @@ class Decoder_Layer(nn.Module):
         
         return x
 
-# import torch, math, torch.nn as nn
-
-# class Decoder_Layer(nn.Module):
-#     def __init__(self, d_model, nhead, dropout):
-#         super().__init__()
-#         self.dropout = nn.Dropout(dropout)
-#         self.Attention = MultiHeadAttention(d_model, nhead)
-#         self.feedForward = nn.Sequential(
-#             nn.Linear(d_model,64), nn.ReLU(),
-#             nn.Linear(64,d_model), nn.Dropout(dropout)
-#         )
-#         self.layerNorm1 = nn.LayerNorm(d_model)
-#         self.layerNorm2 = nn.LayerNorm(d_model)
-
-#     # ---------- 公用小断言 ----------
-#     @staticmethod
-#     def _check(t, tag):
-#         if torch.isnan(t).any() or torch.isinf(t).any():
-#             raise RuntimeError(f"[NaN‑Detect] {tag}: NaN/Inf (max={t.max().item():.3g})")
-
-#     def forward(self, q, kv, mask):
-#         # -------- Attention --------
-#         residual = q
-#         x = self.Attention(query=q, key=kv, value=kv, mask=mask)
-#         self._check(x, "attn_output BEFORE dropout")   # ★ 关键探针
-
-#         x = self.dropout(x)
-#         self._check(x, "attn_output AFTER dropout")    # 若这里报错→dropout mask=nan
-
-#         x = self.layerNorm1(x + residual)
-#         self._check(x, "after LayerNorm1")
-
-#         # -------- Feed‑Forward -----
-#         residual = x
-#         x = self.feedForward(x)
-#         self._check(x, "after FeedForward")
-
-#         x = self.layerNorm2(x + residual)
-#         self._check(x, "after LayerNorm2")
-
-#         return x
 
 class Decoder_MMOE_Layer(nn.Module):
     """

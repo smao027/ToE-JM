@@ -15,8 +15,7 @@ echo "📂 PROJECT_ROOT = $PROJECT_ROOT"
 # ==============================
 SEEDS=($(seq 1 2))
 
-#MODEL_LIST=("Gate")    # 要测试的模型
-MODEL_LIST=("ToE")    # 要测试的模型
+MODEL_LIST=("JM")    # 要测试的模型
 #SOURCE_LIST=("JM" "ToE")   # 对应的数据来源，可与 MODEL 一致
 SOURCE=("ToE") 
 I_IDS=1000
@@ -28,9 +27,9 @@ NUM_DECODER_LAYERS=1       # --num_decoder_layers
 N_EPOCH=50                 # --n_epoch
 BATCH_SIZE=32              # --batch_size
 PRED_STEPS=6              # --pred_steps
-#OPT="none"
+
 OPT="none"
-#CENSOR_RATE=0.2
+
 CENSOR_RATE_LIST=(0.4)
 VISIT_TYPE_LIST=("all")
 SAVE_ATTN=false

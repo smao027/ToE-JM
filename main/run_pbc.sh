@@ -6,7 +6,7 @@ PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
 echo "PROJECT_ROOT = $PROJECT_ROOT"
 
 # ===== Hyperparams =====
-SEEDS=($(seq 1 2))
+SEEDS=($(seq 1 10))
 MODEL_LIST=("ToE")  
 
 SOURCE="pbc"
@@ -45,7 +45,7 @@ for MODEL in "${MODEL_LIST[@]}"; do
       
       pushd "$PROJECT_ROOT/main" >/dev/null
 
-      conda run -n myenv3 python pbc.py \
+      conda run -n ToE_environment python pbc.py \
         --model "$MODEL" \
         --source "$SOURCE" \
         --d_base "$D_BASE" \
