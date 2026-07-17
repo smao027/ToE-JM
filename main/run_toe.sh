@@ -1,100 +1,138 @@
 #!/bin/bash
 set -euo pipefail
 
-# ==============================
-#   自动化实验：JM vs ToE
-# ==============================
+# ==========================================
+#   Automated Experiments: JM vs ToE
+# ==========================================
 
-# 当前脚本路径与项目根目录
+# Resolve script directory and project root
 SCRIPT_DIR="$(cd -- "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
 echo "📂 PROJECT_ROOT = $PROJECT_ROOT"
 
-# ==============================
-#   可配置超参数
-# ==============================
-SEEDS=($(seq 1 2))
+# ==========================================
+#   Global configuration
+# ==========================================
+# Random seeds used for repeated runs
+SEEDS=($(seq 1 30))
 
-MODEL_LIST=("JM")    # 要测试的模型
-#SOURCE_LIST=("JM" "ToE")   # 对应的数据来源，可与 MODEL 一致
-SOURCE=("ToE") 
+# Model(s) to evaluate ToE and JM
+MODEL_LIST=("JM")
+
+# Data source used by JM_main.py
+# Example: "ToE" means the simulated data are generated under the ToE setting ToE and JM
+SOURCE="ToE"
+
+# Number of simulated subjects
 I_IDS=1000
-D_LONG=3                   # --d_long
-D_BASE=2
-D_MODEL=32                 # --d_model
-NHEAD=4                    # --nhead
-NUM_DECODER_LAYERS=1       # --num_decoder_layers
-N_EPOCH=50                 # --n_epoch
-BATCH_SIZE=32              # --batch_size
-PRED_STEPS=6              # --pred_steps
 
+# Number of longitudinal variables/features
+D_LONG=3
+
+# Number of baseline covariates/features
+D_BASE=2
+
+# Transformer hidden dimension
+D_MODEL=32
+
+# Number of attention heads
+NHEAD=4
+
+# Number of decoder layers For JM we change to 7
+NUM_DECODER_LAYERS=7
+
+# Number of training epochs
+N_EPOCH=50
+
+# Mini-batch size
+BATCH_SIZE=32
+
+# Number of prediction steps after landmark time
+PRED_STEPS=6
+
+# Data generation option / simulation setting
 OPT="none"
 
-CENSOR_RATE_LIST=(0.4)
-VISIT_TYPE_LIST=("all")
+# Censoring rates to evaluate 0.2, 0.4, 0.6
+CENSOR_RATE_LIST=(0.2)
+
+# Visit-time settings to evaluate, all, binomial, continuous
+VISIT_TYPE_LIST=("all" "binomial" "continuous")
+
+# Whether to save attention maps
 SAVE_ATTN=false
 
-# VISIT_TYPE_LIST=("all")
-# Conda 环境
+# Conda environment name
 CONDA_ENV="ToE_environment"
 
-# ==============================
-#   主循环
-# ==============================
+# ==========================================
+#   Experiment loop
+# ==========================================
 for CENSOR_RATE in "${CENSOR_RATE_LIST[@]}"; do
     for VISIT_TYPE in "${VISIT_TYPE_LIST[@]}"; do
-      for MODEL in "${MODEL_LIST[@]}"; do
-        for SEED in "${SEEDS[@]}"; do
-          ATTN_FLAG=""
-          if [ "$SAVE_ATTN" = true ]; then
-              ATTN_FLAG="--save_attn"
-          fi
-          # 动态设置数据来源
-          # Step 1: Generate simulated data with the current seed
-          DATA_DIR="${PROJECT_ROOT}/data"
-          # 如果你的模拟脚本生成的文件名就是 sim_${SOURCE}_${I_IDS}_${SEED}.csv：
-          DATA_FILE="${DATA_DIR}/sim_${SOURCE}_${I_IDS}_${VISIT_TYPE}_${SEED}.csv"
-    
-            # if [[ -f "$DATA_FILE" ]]; then
-            #     echo "➡️  Seed=$SEED 的模拟数据已存在：$DATA_FILE，跳过模拟步骤。"
-            # else
-          echo "🔄  生成模拟数据（seed=$SEED）..."
-          cd "$PROJECT_ROOT"   # 或者：cd "$SCRIPT_DIR/.."
-          python Simulations/data_simulation_toe.py \
-              --I "$I_IDS" \
-              --seed "$SEED" \
-              --censor_rate "$CENSOR_RATE" \
-              --visit_type "$VISIT_TYPE" \
-              --opt "$OPT"
-    
-            # fi
-          cd "$PROJECT_ROOT"  
-          echo "----------------------------------------"
-          echo "🎯 Running: MODEL=$MODEL | SOURCE=$SOURCE | SEED=$SEED"
-          echo "----------------------------------------"
-          pushd "$PROJECT_ROOT/main" >/dev/null
-    
-          conda run -n "$CONDA_ENV" python JM_main.py \
-            --model "$MODEL" \
-            --source "$SOURCE" \
-            --d_base "$D_BASE" \
-            --d_long "$D_LONG" \
-            --d_model "$D_MODEL" \
-            --nhead "$NHEAD" \
-            --num_decoder_layers "$NUM_DECODER_LAYERS" \
-            --n_epoch "$N_EPOCH" \
-            --batch_size "$BATCH_SIZE" \
-            --pred_steps "$PRED_STEPS" \
-            --seed "$SEED" \
-            --opt "$OPT" \
-            --censor "$CENSOR_RATE" \
-            --visit_type "$VISIT_TYPE"
-          popd >/dev/null
-    
-          echo "✅ Done: MODEL=$MODEL | SEED=$SEED"
-          echo
-          done
-      done
+        for MODEL in "${MODEL_LIST[@]}"; do
+            for SEED in "${SEEDS[@]}"; do
+
+                ATTN_FLAG=""
+                if [ "$SAVE_ATTN" = true ]; then
+                    ATTN_FLAG="--save_attn"
+                fi
+
+                # Step 1: Generate simulated data for the current seed
+                DATA_DIR="${PROJECT_ROOT}/data"
+                DATA_FILE="${DATA_DIR}/sim_${SOURCE}_${I_IDS}_${VISIT_TYPE}_${SEED}.csv"
+
+                # If you want to skip simulation when the file already exists,
+                # uncomment the following block:
+                #
+                # if [[ -f "$DATA_FILE" ]]; then
+                #     echo "➡️  Simulated data for seed=$SEED already exists: $DATA_FILE"
+                #     echo "    Skipping data generation."
+                # else
+
+                echo "🔄  Generating simulated data (seed=$SEED)..."
+                cd "$PROJECT_ROOT"
+                python Simulations/data_simulation_toe.py \
+                    --I "$I_IDS" \
+                    --seed "$SEED" \
+                    --censor_rate "$CENSOR_RATE" \
+                    --visit_type "$VISIT_TYPE" \
+                    --opt "$OPT"
+
+                # fi
+
+                # Step 2: Train/evaluate the model
+                cd "$PROJECT_ROOT"
+                echo "----------------------------------------"
+                echo "🎯 Running experiment: MODEL=$MODEL | SOURCE=$SOURCE | SEED=$SEED"
+                echo "----------------------------------------"
+
+                pushd "$PROJECT_ROOT/main" >/dev/null
+
+                conda run -n "$CONDA_ENV" python JM_main.py \
+                    --model "$MODEL" \
+                    --source "$SOURCE" \
+                    --d_base "$D_BASE" \
+                    --d_long "$D_LONG" \
+                    --d_model "$D_MODEL" \
+                    --nhead "$NHEAD" \
+                    --num_decoder_layers "$NUM_DECODER_LAYERS" \
+                    --n_epoch "$N_EPOCH" \
+                    --batch_size "$BATCH_SIZE" \
+                    --pred_steps "$PRED_STEPS" \
+                    --seed "$SEED" \
+                    --opt "$OPT" \
+                    --censor "$CENSOR_RATE" \
+                    --visit_type "$VISIT_TYPE" \
+                    $ATTN_FLAG
+
+                popd >/dev/null
+
+                echo "✅ Finished: MODEL=$MODEL | SEED=$SEED"
+                echo
+            done
+        done
     done
 done
-echo "🎉 All JM & ToE experiments finished!"
+
+echo "🎉 All JM and ToE experiments have finished!"

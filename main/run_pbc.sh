@@ -6,8 +6,8 @@ PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
 echo "PROJECT_ROOT = $PROJECT_ROOT"
 
 # ===== Hyperparams =====
-SEEDS=($(seq 1 10))
-MODEL_LIST=("ToE")  
+SEEDS=($(seq 1 5))
+MODEL_LIST=("JM")  
 
 SOURCE="pbc"
 
@@ -16,7 +16,7 @@ D_LONG=1
 D_MODEL=32
 NHEAD=4
 N_EXPERT=4
-NUM_DECODER_LAYERS=1
+NUM_DECODER_LAYERS=7
 
 PRED_STEPS=6
 N_EPOCH=50
@@ -26,7 +26,6 @@ CENSOR_RATE="0.59"
 USE_CV=true
 FOLD=10
 
-# ✅ 新增：动态预测 start time 列表 (3.5 和 5)
 START_TIMES=(3.5)
 
 # ===== Train loop =====

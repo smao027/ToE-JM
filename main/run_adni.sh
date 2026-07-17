@@ -11,7 +11,7 @@ echo "PROJECT_ROOT = $PROJECT_ROOT"
 
 
 # ========= 可配置超参 =========
-SEEDS=($(seq 6 10))     # 或者：SEEDS=(23)
+SEEDS=($(seq 1 10))     # 或者：SEEDS=(23)
 
 MODEL_LIST=("JM")     # --model
 SOURCE="adni"            # --source
@@ -22,7 +22,7 @@ D_LONG=4                # --d_long
 D_MODEL=32              # --d_model
 NHEAD=4                 # --nhead
 N_EXPERT=4              # --n_expert
-NUM_DECODER_LAYERS=1    # --num_decoder_layers
+NUM_DECODER_LAYERS=7    # --num_decoder_layers
 
 N_EPOCH=50              # --n_epoch
 BATCH_SIZE=32           # --batch_size
@@ -61,7 +61,7 @@ for MODEL in "${MODEL_LIST[@]}"; do
         #   "${CV_FLAGS[@]}"
         # popd >/dev/null
     
-        conda run -n myenv3 python adni.py \
+        conda run -n ToE_environment python adni.py \
           --model "$MODEL"\
           --source "$SOURCE" \
           --d_base "$D_BASE" \

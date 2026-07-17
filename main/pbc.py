@@ -16,9 +16,10 @@ parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
-from Functions.metrics import (AUC, Brier, MSE, brier_fast)
+from Functions.metrics import (AUC, Brier, MSE, brier_fast, Brier_cv)
 from Models.Gate import (Transformer2, Transformer1, Transformer3)
 import numpy as np
+import copy
 from sklearn.preprocessing import MinMaxScaler
 from eval import long_eval, surv_eval, surv_eval_pbc, surv_eval_pbc_t
 
@@ -242,8 +243,7 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
         #vali_values[seed,epoch] = vali_show
         if vali_show < curr_best:
             curr_best = vali_show
-            best_model = model.state_dict()
-
+            best_model = copy.deepcopy(model.state_dict())
     
     print(f'Training completed. Best validation loss: {curr_best:.2f}')
     
@@ -324,7 +324,7 @@ if __name__ == "__main__":
         
         print(f"Overall AUC: {auc}")
         print(f"Overall IAUC: {iauc}")
-        bs, ibs = Brier(final_pred, np.array(final_e), np.array(final_t),  e_all.numpy(), t_all.numpy(), LT,np.array(pred_times))
+        bs, ibs = Brier_cv(final_pred,np.asarray(final_e),np.asarray(final_t),LT,np.asarray(pred_times))
         print(f"Overall Brier Score: {bs}")
         print(f"Overall Integrated Brier Score: {ibs}")
 

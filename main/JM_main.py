@@ -8,6 +8,7 @@ import pickle
 import sys
 import os
 import time
+import copy
 sys.path.append('..')
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
@@ -163,7 +164,7 @@ def main(args):
     
     model.to('cuda')
     model.apply(init_weights)
-    model = model.train()
+    
     optimizer = torch.optim.Adam(model.parameters(), lr=0, betas=(0.9, 0.98), eps=1e-9)
     scheduler = get_std_opt(optimizer, d_model=args.d_model, warmup_steps=200, factor=0.2)
 
@@ -171,7 +172,7 @@ def main(args):
     batch_size = args.batch_size 
 
     loss_values = []
-
+    curr_best = 1000000
     for epoch in range(n_epoch):
         model = model.train()
         running_loss = 0
@@ -209,7 +210,6 @@ def main(args):
 
         loss_values.append(running_loss.tolist())
         model = model.eval()
-        curr_best = 1000000
         vali_loss = 0
         tokens = 0
         for batch in range(0, len(vali_id), args.batch_size):
@@ -242,7 +242,7 @@ def main(args):
         #vali_values[seed,epoch] = vali_show
         if vali_show < curr_best:
             curr_best = vali_show
-            best_model = model.state_dict()
+            best_model = copy.deepcopy(model.state_dict())
     train_end_time = time.perf_counter()
     train_time_sec = train_end_time - train_start_time
 
@@ -348,7 +348,7 @@ def main(args):
                     key_mask = tmp_mask.float()                               # [B,N]
                     den = key_mask.sum(0).clamp_min(1.0)                      # [N]
                     
-                    mean_vec = (eff * key_mask).sum(0) / den                  # ✅ [N] 关键：这里必须 sum(0)
+                    mean_vec = (eff * key_mask).sum(0) / den                  
                     attn_surv_vecs.append(mean_vec.detach().cpu().numpy())
                     attn_long_vecs.append(mean_vec.detach().cpu().numpy())
                 else:
@@ -365,17 +365,17 @@ def main(args):
                         out[:, -1, :].unsqueeze(1),   # q: [B,1,C]
                         out,                          # k: [B,N,C]
                         out,                          # v: [B,N,C]
-                        tmp_mask.unsqueeze(1),        # mask: [B,1,N] 仅 padding mask（q=最后一个token时不需要额外 causal）
+                        tmp_mask.unsqueeze(1),        # mask: [B,1,N] 
                         torch.tensor(pt).to('cuda'),
                         return_attn=True
                     )
-                    # ====== 取出 effective attention（推荐用 eff_surv/eff_long，比单纯 head attn 更可解释） ======
+
                     # eff_surv: [B,1,N]  or  eff_long: [B,1,N]
                     eff_surv = aux["eff_surv"].squeeze(1)   # -> [B,N]
                     eff_long = aux["eff_long"].squeeze(1)   # -> [B,N]
                     
-                    # ====== 由于每个样本 N 不同：用 tmp_mask 做“只对存在的 visit 求平均” ======
-                    key_mask = tmp_mask.float()             # [B,N]  1=存在(非padding), 0=padding
+
+                    key_mask = tmp_mask.float()             # [B,N]  
                     den = key_mask.sum(0).clamp_min(1.0)    # [N]
                     
                     surv_mean = (eff_surv * key_mask).sum(0) / den   # [N]
@@ -431,11 +431,11 @@ def main(args):
         true_iAUC_array[0, LT_index] = true_iauc
 
         bs, ibs = Brier(surv_pred, e_tmp.numpy(), t_tmp.numpy(),
-                            e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
+                            e_train.numpy(), t_train.numpy(), LT, np.array(pred_times))
         BS_array[0, LT_index, :] = bs
         iBS_array[0, LT_index] = ibs
         true_bs, true_ibs = Brier(np.asarray(true_prob_tmp), e_tmp.numpy(), t_tmp.numpy(),
-                               e_train.numpy(), t_train.numpy(), LT, np.array(pred_windows))
+                               e_train.numpy(), t_train.numpy(), LT, np.array(pred_times))
         true_BS_array[0, LT_index, :] = true_bs
         true_iBS_array[0, LT_index] = true_ibs
 

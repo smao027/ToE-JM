@@ -28,7 +28,12 @@ def MSE(y, yhat):
     #censor time, death time 
     
 def brier_fast(preds,events,times,kmf_c,LT,pred_times):
+
     batch_size,length = len(events),len(pred_times)
+    events = np.asarray(events).reshape(-1).astype(bool)
+    LT_factor = kmf_c.predict(LT)
+
+ 
     w1 = np.zeros([batch_size,length],dtype=np.float32)
     w2 = np.zeros([batch_size,length],dtype=np.float32)
 
@@ -37,8 +42,6 @@ def brier_fast(preds,events,times,kmf_c,LT,pred_times):
     event_mat = np.repeat(events.reshape(-1,1),repeats=length,axis=1)
     times_mat = np.repeat(times.reshape(-1,1),repeats=length,axis=1)
     pred_times_mat = np.repeat(pred_times.reshape(1,-1),repeats=batch_size,axis=0)
-
-    LT_factor = kmf_c.predict(LT)
 
     w1[(times_mat<=pred_times_mat) & (event_mat)] = 1
     
@@ -52,8 +55,12 @@ def brier_fast(preds,events,times,kmf_c,LT,pred_times):
     #I will check the NA situation happens. check value of kmf_c, G1 or G2 is 0  kmf_c.predict(pred_times).
     
     #B_score = np.mean((w1*preds**2/(G1 + epsilon) + w2*(1-preds)**2/(G2 + epsilon)), axis=0)
-
-    B_score = np.nanmean((w1*preds**2/G1 + w2*(1-preds)**2/G2),axis=0)
+    contribution = (w1*preds**2/G1 + w2*(1-preds)**2/G2)
+    at_risk_mask = w1+w2 > 0
+    contribution = np.where(at_risk_mask, contribution, 0.0)
+    # B_score = np.nanmean(contribution, axis=0)
+    B_score = np.nansum(contribution, axis = 0)/batch_size
+    # B_score = np.nanmean((w1*preds**2/G1 + w2*(1-preds)**2/G2),axis=0)
     return B_score
 
 
@@ -246,3 +253,50 @@ def Brier(preds, event_test, time_test, event_train, time_train, LT, pred_times)
 
     return bs, ibs
 
+
+def Brier_cv(preds, event, time, LT, pred_times):
+    preds = np.asarray(preds, dtype=float)
+    event = np.asarray(event).reshape(-1)
+    time = np.asarray(time).reshape(-1)
+    pred_times = np.asarray(pred_times, dtype=float)
+
+    if preds.ndim == 1:
+        preds = preds[:, None]
+
+    if preds.shape[0] != len(event) or preds.shape[0] != len(time):
+        raise ValueError("Shape mismatch among preds, event, and time.")
+
+    if preds.shape[1] != len(pred_times):
+        raise ValueError("pred_times length must match preds.shape[1].")
+
+    kmf_c = KaplanMeierFitter()
+
+    # Estimate censoring distribution G(t) = P(C > t)
+    # original event: 1 = true event, 0 = censored
+    # censoring KM event: 1 = censoring happened
+    kmf_c.fit(
+        durations=time,
+        event_observed=1 - event
+    )
+
+    bs = brier_fast(
+        preds=preds,
+        events=event,
+        times=time,
+        kmf_c=kmf_c,
+        LT=LT,
+        pred_times=pred_times
+    )
+
+    valid = ~np.isnan(bs)
+
+    if np.sum(valid) == 0:
+        ibs = np.nan
+    elif np.sum(valid) == 1:
+        ibs = float(bs[valid][0])
+    else:
+        x = pred_times[valid]
+        y = bs[valid]
+        ibs = float(np.trapezoid(y, x) / (x[-1] - x[0]))
+
+    return bs, ibs

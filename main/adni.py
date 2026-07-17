@@ -1,4 +1,6 @@
 ##Import Package 
+from shutil import copy
+
 import torch
 import argparse
 import logging
@@ -19,6 +21,7 @@ from Functions.loss import (long_loss, surv_loss)
 from Functions.metrics import (AUC, Brier, MSE)
 from Models.Gate import (Transformer3, Transformer2, Transformer1)
 import numpy as np
+import copy
 from sklearn.preprocessing import MinMaxScaler
 from eval import long_eval, surv_eval, surv_eval_pbc, surv_eval_adni
 
@@ -99,6 +102,9 @@ def data_preprocessing_cv(seed=123, n_folds=10):
     id_event = data.groupby("id")["event"].max()
     ids_event1 = id_event[id_event == 1].index.values
     ids_event0 = id_event[id_event == 0].index.values
+
+    ids_event1 = np.array(ids_event1, copy=True)
+    ids_event0 = np.array(ids_event0, copy=True)
 
     np.random.shuffle(ids_event1)
     np.random.shuffle(ids_event0)
@@ -239,7 +245,7 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
         #vali_values[seed,epoch] = vali_show
         if vali_show < curr_best:
             curr_best = vali_show
-            best_model = model.state_dict()
+            best_model = copy.deepcopy(model.state_dict())
     
     # Save model with fold-specific name
     if fold is not None:
@@ -247,7 +253,7 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
     else:
         model_path = f'../Saved_models/model_{args.source}_{args.model}_{args.seed}.pth'
     model.load_state_dict(best_model)
-    torch.save(model.state_dict(), model_path)
+    torch.save(copy.deepcopy(model.state_dict()), model_path)
     print(f'Model saved to {model_path}')
 
 
