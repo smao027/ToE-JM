@@ -14,7 +14,7 @@ echo "📂 PROJECT_ROOT = $PROJECT_ROOT"
 #   Global configuration
 # ==========================================
 # Random seeds used for repeated runs
-SEEDS=($(seq 1 30))
+SEEDS=($(seq 1 2))
 
 # Model(s) to evaluate ToE and JM
 MODEL_LIST=("JM")
@@ -54,13 +54,13 @@ PRED_STEPS=6
 OPT="none"
 
 # Censoring rates to evaluate 0.2, 0.4, 0.6
-CENSOR_RATE_LIST=(0.2)
+CENSOR_RATE_LIST=(0.4)
 
 # Visit-time settings to evaluate, all, binomial, continuous
-VISIT_TYPE_LIST=("all" "binomial" "continuous")
+VISIT_TYPE_LIST=("all" "continuous")
 
 # Whether to save attention maps
-SAVE_ATTN=false
+SAVE_ATTN=true
 
 # Conda environment name
 CONDA_ENV="ToE_environment"

@@ -19,7 +19,7 @@ sys.path.append(parent_dir)
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
 from Functions.metrics import (AUC, Brier, MSE)
-from Models.Gate import (Transformer3, Transformer2, Transformer1)
+from Models.Gate import (Transformer3, Transformer1)
 import numpy as np
 import copy
 from sklearn.preprocessing import MinMaxScaler
@@ -158,26 +158,27 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
     if args.model == "ToE":
         model = Transformer3(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,n_expert= args.n_expert,num_decoder_layers=args.num_decoder_layers)
 
-    if args.model == "Gate":
-        model = Transformer2(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,n_expert= args.n_expert,
-                    num_decoder_layers=args.num_decoder_layers)
     if args.model == "JM":
         model = Transformer1(d_long=args.d_long, d_base = args.d_base, d_model=args.d_model, nhead = args.nhead,
                     num_decoder_layers = args.num_decoder_layers)
     model.to('cuda')
     model.apply(init_weights)
-    model = model.train()
     optimizer = torch.optim.Adam(model.parameters(), lr=0, betas=(0.9, 0.98), eps=1e-9)
     scheduler = get_std_opt(optimizer, d_model=args.d_model, warmup_steps=200, factor=0.2)
-
+    weight = float(args.weight)
+    eta = 0.1
     curr_best = 100000000
     for epoch in range(args.n_epoch):
-        
+        model = model.train()
+        sum_long = 0.0
+        sum_surv = 0.0
         for batch in range(0, len(train_id), args.batch_size):
+
+
             optimizer.zero_grad()
                 
             indices = train_id[batch:batch+args.batch_size]
-            if len(indices) < 1:  # 跳过空batch
+            if len(indices) < 1:  # 
                 continue
             batch_data = train_data[train_data["id"].isin(indices)]
                 
@@ -197,21 +198,17 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
             if args.model == "JM":
                 loss = loss1 + loss2
             if args.model == "ToE":
-                loss1 = args.d_long*loss1/3
-                loss = loss1 + args.weight*loss2
-                ratio = loss1.item() / (args.weight*loss2.item() + 1e-8)
-
-                print(
-                    f"[epoch {epoch}] "
-                    f"long_loss={loss1.item():.4f}, "
-                    f"surv_loss={args.weight*loss2.item():.4f}, "
-                    f"surv_over_long={ratio:.4f}"
-                )
-            if args.model == "Gate":
-                loss = 3*loss1/args.d_long + args.weight*loss2
-            
+                loss = loss1 + weight*loss2
+                sum_long += float(loss1.detach().item())
+                sum_surv += float(loss2.detach().item())
             loss.backward()
             scheduler.step()
+                    
+        if args.model == "ToE":
+            target_w = sum_long / (sum_surv + 1e-8)
+
+            weight = float(np.exp((1-eta)*np.log(args.weight) + eta*np.log(target_w)))
+            ratio_epoch = sum_long / (args.weight*sum_surv + 1e-8)
 
         model = model.eval()
         vali_loss = 0
@@ -234,9 +231,8 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
             if args.model == "JM":
                 vali_loss += loss1 + loss2
             if args.model == "ToE":
-                vali_loss += 3*loss1/args.d_long + args.weight*loss2
-            if args.model == "Gate":
-                vali_loss += 3*loss1/args.d_long + args.weight*loss2
+                vali_loss += loss1 + weight*loss2
+
                 
         
             tokens += token

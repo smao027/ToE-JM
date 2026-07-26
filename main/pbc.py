@@ -17,7 +17,7 @@ sys.path.append(parent_dir)
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
 from Functions.metrics import (AUC, Brier, MSE, brier_fast, Brier_cv)
-from Models.Gate import (Transformer2, Transformer1, Transformer3)
+from Models.Gate import (Transformer1, Transformer3)
 import numpy as np
 import copy
 from sklearn.preprocessing import MinMaxScaler
@@ -79,7 +79,7 @@ def data_preprocessing(source, seed = 123):
     data['X3'] = data['X3'].astype('category').cat.codes
 
     valid_ids = data['id'].value_counts()
-    valid_ids = valid_ids[valid_ids > 1].index             # 只保留条数 >1 的 id
+    valid_ids = valid_ids[valid_ids > 1].index             
     data = data[data['id'].isin(valid_ids)].reset_index(drop=True)
     print(data.head())
     I = data['id'].nunique()
@@ -171,17 +171,19 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
 
     optimizer = torch.optim.Adam(model.parameters(), lr=0, betas=(0.9, 0.98), eps=1e-9)
     scheduler = get_std_opt(optimizer, d_model=args.d_model, warmup_steps=200, factor=0.2)
-    model = model.train()
-    curr_best = 100000000
+    init_weight = float(args.weight)
+    weight = init_weight
+    eta = 0.1
+    curr_best = float('inf')
     for epoch in range(args.n_epoch):
-
+        model = model.train()
         sum_long = 0
         sum_surv = 0
         for batch in range(0, len(train_id), args.batch_size):
             optimizer.zero_grad()
             
             indices = train_id[batch:batch+args.batch_size]
-            if len(indices) == 1:  # 跳过空batch
+            if len(indices) == 1:  
                 continue
             batch_data = train_data[train_data["id"].isin(indices)]
                 
@@ -202,7 +204,7 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
             if args.model == "JM":
                 loss = loss1 + loss2
             if args.model == "ToE":
-                loss = loss1 + args.weight*loss2
+                loss = loss1 + weight*loss2
             loss.backward()
             scheduler.step()
             sum_long += float(loss1.detach().item())
@@ -210,8 +212,8 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
             
         if args.model == "ToE":
             target_w = sum_long / (sum_surv + 1e-8)
-            eta = 0.1
-            args.weight = float(np.exp((1-eta)*np.log(args.weight) + eta*np.log(target_w)))
+
+            weight = float(np.exp((1-eta)*np.log(args.weight) + eta*np.log(target_w)))
             ratio_epoch = sum_long / (args.weight*sum_surv + 1e-8)
 
         model = model.eval()
@@ -233,10 +235,10 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
                 loss1, token = long_loss(yhat_long, v_batch_long_out, v_batch_mask_out)
                 loss2 = surv_loss(yhat_surv, v_batch_mask, v_batch_e)
                 if args.model == "JM":
-                    vali_loss += loss1 + loss2
+                    batch_vali_loss = loss1 + loss2
                 if args.model == "ToE":
-                    vali_loss += loss1 + args.weight*loss2
-        vali_loss += loss1 + args.weight*loss2
+                    batch_vali_loss = loss1 + weight*loss2
+        vali_loss += batch_vali_loss
         tokens += token
 
         vali_show = (vali_loss/tokens)

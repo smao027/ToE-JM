@@ -13,7 +13,7 @@ sys.path.append('..')
 from Functions.util import (get_tensors_JM, get_mask, init_weights, get_std_opt,get_input)
 from Functions.loss import (long_loss, surv_loss)
 from Functions.metrics import (MSE, AUC, Brier)
-from Models.Gate import (Transformer2, Transformer1, Transformer3)
+from Models.Gate import (Transformer1, Transformer3)
 from Simulations.data_simulation_JM import simulate_JM_base
 from Simulations.data_simulation_toe import simulate_toe_base
 import numpy as np

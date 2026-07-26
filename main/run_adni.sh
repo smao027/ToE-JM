@@ -72,6 +72,7 @@ for MODEL in "${MODEL_LIST[@]}"; do
           --n_epoch "$N_EPOCH" \
           --batch_size "$BATCH_SIZE" \
           --seed "$SEED" \
+          --weight "$WEIGHT" \
           "${CV_FLAGS[@]}"
 
     popd >/dev/null

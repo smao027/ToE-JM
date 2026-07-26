@@ -6,8 +6,8 @@ PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
 echo "PROJECT_ROOT = $PROJECT_ROOT"
 
 # ===== Hyperparams =====
-SEEDS=($(seq 1 5))
-MODEL_LIST=("JM")  
+SEEDS=($(seq 1 10))
+MODEL_LIST=("ToE")  
 
 SOURCE="pbc"
 
@@ -16,7 +16,7 @@ D_LONG=1
 D_MODEL=32
 NHEAD=4
 N_EXPERT=4
-NUM_DECODER_LAYERS=7
+NUM_DECODER_LAYERS=1
 
 PRED_STEPS=6
 N_EPOCH=50
