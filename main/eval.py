@@ -29,9 +29,7 @@ def long_eval(test_data, args, fold=None):
     if args.model == "ToE":
         model = Transformer3(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
                              num_decoder_layers=args.num_decoder_layers)
-    if args.model == "Gate":
-        model = Transformer2(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
-                             num_decoder_layers=args.num_decoder_layers)
+
     if args.model == "JM":
         model = Transformer1(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
                              num_decoder_layers=args.num_decoder_layers)
@@ -52,14 +50,10 @@ def long_eval(test_data, args, fold=None):
             long_out,surv_out = model(dec_long.to('cuda'), dec_base.to('cuda'),
                              get_mask(test_mask[:, :j]).to('cuda'), t_time[:, :j].to('cuda'), t_time[:, j].unsqueeze(1).to('cuda'))
             long_out = long_out[:, -1, :].unsqueeze(1)
-        if args.model == "Gate":
-            long_out, surv_out = model(dec_long.to('cuda'), dec_base.to('cuda'),
-                                       get_mask(test_mask[:, :j]).to('cuda'),
-                                       t_time[:, :j].to('cuda'), t_time[:, j].unsqueeze(1).to('cuda'))
-            long_out = long_out[:, -1, :].unsqueeze(1)
+
         if args.model == "JM":
-            out = model.decoder(dec_long.to('cuda'), dec_base.to('cuda'), get_mask(test_mask[:, :j]).to('cuda'), t_time[:, :j])
-            out = model.decoder_pred(out[:, -1, :].unsqueeze(1), out, test_mask[:, :j].unsqueeze(1), t_time[:, j].unsqueeze(1))
+            out = model.decoder(dec_long.to('cuda'), dec_base.to('cuda'), get_mask(test_mask[:, :j]).to('cuda'), t_time[:, :j].to('cuda'))
+            out = model.decoder_pred(out[:, -1, :].unsqueeze(1), out, test_mask[:, :j].unsqueeze(1), t_time[:, j].unsqueeze(1).to('cuda'))
             long_out = model.long(out)
         long_pred = torch.cat((long_pred, long_out), dim=1)
 
@@ -142,12 +136,10 @@ def surv_eval(test_id, test_data, train_data, data_all, args, fold = None):
                     out = model.decoder(dec_long, dec_base,
                                      get_mask(tmp_mask), obs_time)
                     long_out,surv_out = model.moh_layer(out[:, -1, :].unsqueeze(1), out, out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
-                if args.model == "Gate":
-                    out = model.decoder(dec_long, dec_base, get_mask(tmp_mask), obs_time)
-                    long_out,surv_out = model.mmoe_layer(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
+
                 if args.model == "JM":
                     out = model.decoder(dec_long, dec_base, get_mask(tmp_mask), obs_time)
-                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt))
+                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
                     surv_out = torch.sigmoid(model.surv(out)).to('cuda')
                     long_out = model.long(out)
             dec_long = torch.cat((dec_long, long_out), dim=1)
@@ -262,12 +254,10 @@ def surv_eval_pbc_t(test_id, test_data, train_data, data_all, args, fold=None):
                     out = model.decoder(dec_long, dec_base,
                                      get_mask(tmp_mask), obs_time)
                     long_out, surv_out = model.moh_layer(out[:, -1, :].unsqueeze(1), out, out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
-                if args.model == "Gate":
-                    out = model.decoder(dec_long, dec_base, get_mask(tmp_mask), obs_time)
-                    long_out, surv_out = model.mmoe_layer(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
+
                 if args.model == "JM":
                     out = model.decoder(dec_long, dec_base, get_mask(tmp_mask), obs_time)
-                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt))
+                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
                     surv_out = torch.sigmoid(model.surv(out)).to('cuda')
                     long_out = model.long(out)
             dec_long = torch.cat((dec_long, long_out), dim=1)
@@ -303,11 +293,6 @@ def surv_eval_pbc(test_id, test_data, train_data, data_all, args):
     kmf_c = KaplanMeierFitter()
     kmf_c.fit(train_t,~train_e)
 
-
-
-    if args.model == "Gate":
-        model = Transformer2(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
-                             num_decoder_layers=args.num_decoder_layers)
     if args.model == "JM":
         model = Transformer1(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
                             num_decoder_layers=args.num_decoder_layers)
@@ -347,7 +332,7 @@ def surv_eval_pbc(test_id, test_data, train_data, data_all, args):
                     long_out,surv_out = model.mmoe_layer(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
                 if args.model == "JM":
                     out = model.decoder(dec_long, dec_base, get_mask(tmp_mask), obs_time)
-                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt))
+                    out = model.decoder_pred(out[:,-1,:].unsqueeze(1), out, tmp_mask.unsqueeze(1), torch.tensor(pt).to('cuda'))
                     surv_out = torch.sigmoid(model.surv(out)).to('cuda')
                     long_out = model.long(out)
             dec_long = torch.cat((dec_long, long_out), dim=1)
@@ -391,9 +376,6 @@ def surv_eval_adni(test_id, test_data, train_data, data_all, args, fold = None):
         model = Transformer3(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
                              num_decoder_layers=args.num_decoder_layers)
 
-    if args.model == "Gate":
-        model = Transformer2(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
-                             num_decoder_layers=args.num_decoder_layers)
     if args.model == "JM":
         model = Transformer1(d_long=args.d_long, d_base=args.d_base, d_model=args.d_model, nhead=args.nhead,
                             num_decoder_layers=args.num_decoder_layers)

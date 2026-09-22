@@ -1,8 +1,6 @@
 # ToE-JM
 
-A research repository for longitudinal-survival modeling, including synthetic data generation, simulation experiments, and real-data pipelines.
-
----
+Code for joint longitudinal–survival modeling with ToE-JM (`ToE`, implemented by `Transformer3`) and TransformerJM (`JM`, implemented by `Transformer1`). The repository contains simulation experiments and separate ADNI and PBC2 workflows.
 
 ## Table of Contents
 
@@ -11,286 +9,139 @@ A research repository for longitudinal-survival modeling, including synthetic da
 - [Repository Structure](#repository-structure)
 - [Environment Setup](#environment-setup)
 - [Usage](#usage)
-  - [Run Simulation Experiments](#run-simulation-experiments)
-  - [Run ADNI Experiments](#run-adni-experiments)
-  - [Run PBC Experiments](#run-pbc-experiments)
+  - [Simulation Experiments](#simulation-experiments)
+  - [ADNI Experiments](#adni-experiments)
+  - [PBC2 Experiments](#pbc2-experiments)
 - [Data](#data)
-  - [Synthetic Data](#synthetic-data)
-  - [Real Data](#real-data)
 - [Outputs](#outputs)
 - [Configuration Notes](#configuration-notes)
 - [Reproducibility](#reproducibility)
 - [Citation](#citation)
 - [License](#license)
 
----
-
 ## Overview
 
-This repository contains code for **ToE-JM** and related longitudinal-survival modeling experiments. It supports:
-
-- synthetic data generation under controlled experimental settings
-- simulation-based model training and evaluation
-- real-data pipelines for datasets such as **ADNI** and **PBC**
-- saving trained models, results, and plots for later analysis
-
-The project is designed to facilitate reproducible experiments under different settings such as random seeds, censoring rates, visit-time designs, and model hyperparameters.
-
----
+The simulation code compares ToE-JM and TransformerJM under configurable data-generating mechanisms, censoring rates, visit-time schemes, and random seeds. The real-data code trains and evaluates the models on ADNI and PBC2 using cross-validation. `SOURCE` selects the simulation data-generating mechanism; `MODEL_LIST` selects the fitted model.
 
 ## Features
 
-- Synthetic longitudinal-survival data generation
-- Simulation experiments with configurable seeds and censoring rates
-- Real-data experiment pipelines
-- Transformer-based modeling components
-- Automated experiment scripts using Bash
-- Saving model checkpoints, plots, and evaluation results
-
----
+- Synthetic longitudinal and survival data generation for linear (`OPT="none"`) and nonlinear (`OPT="nonlinear"`) simulation settings.
+- Automated training and dynamic-prediction evaluation across censoring rates and visit-time schemes.
+- ADNI and PBC2 training and evaluation with repeated cross-validation.
+- Saved metrics, optional attention arrays, and real-data model checkpoints.
 
 ## Repository Structure
 
-The repository is organized as follows:
-
-```bash
+```text
 ToE-JM/
-├── data/                   # Simulated or processed datasets
-├── Functions/              # Utility, loss, metric, and helper functions
+├── Functions/                  # Tensor utilities, losses, metrics, and helpers
 │   ├── loss.py
 │   ├── metrics.py
 │   ├── util.py
 │   └── wheel.py
-├── main/                   # Main training, evaluation, and experiment scripts
-│   ├── adni.py
-│   ├── eval.py
-│   ├── JM_main.py          # Main script for simulation data experiments
-│   ├── pbc.py
-│   ├── run_adni.sh         # Bash script for ADNI experiments
-│   ├── run_pbc.sh          # Bash script for PBC experiments
-│   └── run_toe.sh          # Bash script for simulation experiments
-├── Models/                 # Model definitions
-│   ├── Gate.py
-│   └── __init__.py
-├── plots/                  # Output figures such as loss curves
-├── Results/                # Saved experiment results
-├── Saved_models/           # Trained model checkpoints
-├── Simulations/            # Scripts for synthetic data generation
+├── Models/
+│   └── Gate.py               # Transformer1 (JM) and Transformer3 (ToE)
+├── Simulations/
 │   ├── data_simulation_JM.py
 │   └── data_simulation_toe.py
-├── ToE_environment.yml     # Conda environment configuration
-├── README.md               # Project documentation
-├── LICENSE
-└── __init__.py
+├── main/
+│   ├── ToE-JM_main.py        # Simulation training and evaluation
+│   ├── run_simulation_JM.sh
+│   ├── run_simulation_ToE.sh
+│   ├── adni.py
+│   ├── pbc.py
+│   ├── eval.py               # Real-data evaluation helpers
+│   ├── run_adni.sh
+│   └── run_pbc.sh
+├── Results/                   # Plotting and result-processing scripts
+├── ToE_environment.yml
+├── README.md
+└── LICENSE
 ```
 
-### Folder Overview
-
-- `data/` stores generated synthetic datasets and processed data files.
-- `Functions/` contains utility functions, loss functions, evaluation metrics, and helper code.
-- `main/` contains the main scripts for model training, evaluation, and experiment execution.
-- `Models/` contains model definitions.
-- `plots/` stores generated figures such as loss curves and other visual outputs.
-- `Results/` stores experiment results and summaries.
-- `Saved_models/` stores trained model checkpoints.
-- `Simulations/` contains scripts for generating synthetic longitudinal-survival data.
-- `ToE_environment.yml` defines the recommended conda environment for reproducing the project.
-
----
+The `data/`, `plots/`, and `Saved_models/` directories hold inputs or generated outputs and may be absent from a clean source download.
 
 ## Environment Setup
 
-### Recommended Setup
-
-The easiest way to recreate the environment is:
+From the repository root, create the Conda environment and output directories:
 
 ```bash
 conda env create -f ToE_environment.yml
-conda activate ToE_environment
+mkdir -p data Results plots Saved_models
 ```
 
-### Notes
-
-- Make sure `conda` is installed before creating the environment.
-- If package resolution fails, check whether the required channels are available in your conda configuration.
-- After activating the environment, you may verify the setup by checking the installed package versions.
-
----
+The shell scripts invoke `conda run -n ToE_environment`. The model code uses CUDA explicitly, so running the supplied training workflows requires a compatible GPU and CUDA-enabled PyTorch. Python programs use paths relative to `main/`; use the shell scripts below or run the programs from that directory.
 
 ## Usage
 
-### Run Simulation Experiments
+Run these commands from the repository root.
 
-To run the simulation experiments:
-
-```bash
-cd main
-bash run_toe.sh
-```
-
-This script will automatically:
-
-- generate synthetic data under the specified settings
-- train the selected model
-- evaluate the model
-- save experiment outputs such as results and model checkpoints
-
-### Run ADNI Experiments
+### Simulation Experiments
 
 ```bash
-cd main
-bash run_adni.sh
+bash main/run_simulation_ToE.sh
+bash main/run_simulation_JM.sh
 ```
 
-### Run PBC Experiments
+Both scripts call `main/ToE-JM_main.py`. As currently default configured, both use `SOURCE="ToE"`, 1,000 subjects, seeds 1–100, censoring settings 0.2/0.4/0.6, visit-time schemes `all`/`binomial`/`continuous`, and the linear setting (`OPT="none"`). The ToE script fits `MODEL_LIST=("ToE")` with one decoder layer; the JM script fits `MODEL_LIST=("JM")` with seven decoder layers. Set `OPT="nonlinear"` in a script to run the nonlinear setting.
+
+
+### ADNI Experiments
 
 ```bash
-cd main
-bash run_pbc.sh
+bash main/run_adni.sh
 ```
 
----
+The current script fits `JM` over seeds 1–10 with 10-fold cross-validation. Edit `MODEL_LIST`, `SEEDS`, or `FOLD` in the script for a different run. Place the input at `data/df_adni.csv` before running it.
+
+### PBC2 Experiments
+
+```bash
+bash main/run_pbc.sh
+```
+
+The current script fits `ToE` over seeds 1–10 with 10-fold cross-validation and landmark time 3.5 years. Edit the script variables to change the model, seeds, folds, landmark time, or hyperparameters. Place the input at `data/pbc.csv` before running it.
 
 ## Data
 
-This repository supports both **synthetic data experiments** and **real-data pipelines**.
-
 ### Synthetic Data
 
-Synthetic datasets are generated under controlled settings to evaluate model performance across different:
+The generators are in `Simulations/`. The optional CSV-generation step writes files under `data/` using this naming pattern:
 
-- random seeds
-- censoring rates
-- visit-time designs
-- model configurations
-
-The simulation scripts are located in:
-
-```bash
-Simulations/
-├── data_simulation_JM.py
-└── data_simulation_toe.py
+```text
+sim_ToE_{I}_{visit_type}_{censor_rate}_{opt}_{seed}.csv
 ```
 
-Generated datasets are stored in:
-
-```bash
-data/
-```
-
-A typical simulated dataset file follows the naming convention:
-
-```bash
-sim_{SOURCE}_{N}_{VISIT_TYPE}_{SEED}.csv
-```
-
-where:
-
-- `SOURCE` denotes the data-generating mechanism or simulation setting
-- `N` is the number of subjects
-- `VISIT_TYPE` specifies the visit-time design
-- `SEED` is the random seed used for reproducibility
-
-For example,
-
-```bash
-sim_ToE_1000_all_1.csv
-```
-
-indicates a dataset:
-
-- generated under the `ToE` setting
-- with `1000` subjects
-- using the `all` visit-type setting
-- with random seed `1`
-
-Synthetic data can be regenerated at any time using the scripts in `Simulations/`.
+For example, `sim_ToE_1000_binomial_0.4_nonlinear_1.csv` denotes 1,000 subjects, binomial visit selection, the 0.4 censoring setting, nonlinear generation, and seed 1. The simulation training program generates data in memory; an existing CSV is not its training input.
 
 ### Real Data
 
-The repository also includes real-data pipelines, such as:
-
-```bash
-main/
-├── adni.py
-└── pbc.py
-```
-
-These scripts provide dataset-specific workflows for preprocessing, model fitting, and evaluation.
-
-**Note:** Real datasets may require separate access permissions and may not be distributed directly in this repository.
-
----
+The ADNI and PBC2 workflows expect `data/df_adni.csv` and `data/pbc.csv`, respectively. These restricted datasets are not included here. Their scripts perform dataset-specific preprocessing and cross-validation.
 
 ## Outputs
 
-During experiments, the repository may generate outputs in the following directories:
+- Simulation metrics append to `Results/ToE_summary_metric_<censor>.csv`; rows record model, seed, simulation option, visit scheme, and metric arrays.
+- The simulation loss plot is written to `plots/loss.png` and overwritten by later runs. Set `SAVE_ATTN=true` in a simulation wrapper to write attention arrays under `Results/attn/`.
+- ADNI metrics append to `Results/adni_summary_metrics_longg.csv`.
+- PBC2 metrics append to `Results/pbc_cv_<start>.csv`; some evaluation paths also write fold-prediction CSVs.
+- Real-data checkpoints are saved as `Saved_models/model_<source>_<model>_<seed>_fold_<fold>.pth` during cross-validation.
 
-- `Results/` for experiment results and summaries
-- `Saved_models/` for trained model checkpoints
-- `plots/` for generated figures such as loss curves or other visualizations
-- `data/` for generated synthetic datasets
-
-The exact outputs depend on the selected script and configuration.
-
----
+Metric CSVs are append-only: rerunning a seed can create duplicate rows. Select the intended run before computing summary statistics.
 
 ## Configuration Notes
 
-The experiment scripts can be edited to change settings such as:
-
-- random seeds
-- censoring rate
-- visit type
-- model choice
-- number of epochs
-- batch size
-- transformer dimensions
-- number of attention heads
-- number of decoder layers
-
-For example, `main/run_toe.sh` controls the simulation workflow and can be customized to test different settings.
-
----
+Edit the variables near the top of each Bash script to select random seeds, the fitted model, censoring settings, visit-time schemes, epochs, batch size, and model dimensions. `OPT="none"` and `OPT="nonlinear"` select the two simulation settings supported by `ToE-JM_main.py`. `SOURCE` and `MODEL_LIST` have different roles: the former chooses the generator, while the latter chooses the fitted model.
 
 ## Reproducibility
 
-To reproduce the main simulation experiments:
+Record the script settings, code version, completed seed IDs, and data source alongside reported results. Repeated real-data cross-validation uses seeds 1–10 in the current scripts; within each seed, out-of-fold predictions from the 10 test folds are pooled before the final AUC and Brier score are computed. The sample standard deviation across seed-level results is therefore different from the standard deviation across individual folds.
 
-```bash
-conda activate ToE_environment
-cd main
-bash run_toe.sh
-```
-
-For real-data experiments, use:
-
-```bash
-conda activate ToE_environment
-cd main
-bash run_adni.sh
-```
-
-or
-
-```bash
-conda activate ToE_environment
-cd main
-bash run_pbc.sh
-```
-
-Using fixed random seeds in the provided scripts helps ensure reproducibility across runs.
-
----
+The repository does not automatically consolidate hardware details or aggregate runtime and peak memory across runs. Do not infer a reported number of completed simulations from a shell script's configured seed range.
 
 ## Citation
 
-If you use this repository in your research, please cite the corresponding paper or project documentation.
-
-A citation entry can be added here once the manuscript or preprint is available.
-
----
+If you use this repository, cite the associated ToE-JM manuscript or project documentation when available.
 
 ## License
 
-This project is distributed under the terms specified in the `LICENSE` file.
+See [LICENSE](LICENSE) for the license terms.

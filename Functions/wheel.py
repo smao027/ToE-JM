@@ -20,16 +20,23 @@ def positional_encoding(batch_size, length, d_model, obs_time):
     obs_time:
         Observed/recorded time of each visit
     """
-    PE = torch.zeros((batch_size, length, d_model)).to('cuda')
+    device = obs_time.device
+    PE = torch.zeros((batch_size, length, d_model), device=device)
     if obs_time.ndim == 0:
         obs_time = obs_time.repeat(batch_size).unsqueeze(1)
     elif obs_time.ndim == 1:
         obs_time = obs_time.repeat(batch_size,1)
-    obs_time = obs_time.to('cuda')
-    pow0 = torch.pow(10000, torch.arange(0, d_model, 2, dtype=torch.float32)/d_model).to('cuda')
+    obs_time = obs_time.to(device)
+    pow0 = torch.pow(
+        10000,
+        torch.arange(0, d_model, 2, dtype=torch.float32, device=device) / d_model,
+    )
 
     PE[:, :, 0::2] = torch.sin(torch.einsum('ij,k->ijk', obs_time, pow0))
-    pow1 = torch.pow(10000, torch.arange(1, d_model, 2, dtype=torch.float32)/d_model).to('cuda')
+    pow1 = torch.pow(
+        10000,
+        torch.arange(1, d_model, 2, dtype=torch.float32, device=device) / d_model,
+    )
     PE[:, :, 1::2] = torch.cos(torch.einsum('ij,k->ijk', obs_time, pow1))
 
     return PE
@@ -60,7 +67,7 @@ class MultiHeadAttention(nn.Module):
         scores = torch.matmul(query, key.transpose(-2, -1)) /  np.sqrt(d_k)
 
         if mask is not None:
-            mask = mask.unsqueeze(1).to('cuda')
+            mask = mask.unsqueeze(1).to(scores.device)
             scores = scores.masked_fill(mask == 0, -float('inf'))
             
         scores = F.softmax(scores, dim=-1)
@@ -117,7 +124,6 @@ class MixtureHeadAttention(nn.Module):
         self.head_dim = dim // num_heads
         self.scale = self.head_dim ** 0.5
 
-        # 一次性产生 Q,K,V（标准高效写法）
         self.q_linear = nn.Linear(dim, dim, bias=False)
         self.v_linear = nn.Linear(dim, dim, bias=False)
         self.k_linear = nn.Linear(dim, dim, bias=False)
@@ -140,16 +146,15 @@ class MixtureHeadAttention(nn.Module):
         q = q+temporal_embedding(q.shape[0], q.shape[1], q.shape[2], pred_time)
         B, N, C = q.shape
 
-        # 产生 Q,K,V 并分头
         qh = self.q_linear(q).view(B, -1, self.num_heads, self.head_dim).permute(0, 2, 1, 3)
         k = self.k_linear(k).view(B, -1, self.num_heads, self.head_dim).permute(0, 2, 1, 3)
         v = self.v_linear(v).view(B, -1, self.num_heads, self.head_dim).permute(0, 2, 1, 3)
 
 
-        scores = torch.matmul(qh, k.transpose(-2, -1)) / self.scale  # 标准缩放点积
+        scores = torch.matmul(qh, k.transpose(-2, -1)) / self.scale  # dot
 
         if mask is not None:
-            mask = mask.unsqueeze(1).to('cuda')
+            mask = mask.unsqueeze(1).to(scores.device)
             scores = scores.masked_fill(mask == 0, -float('inf'))
         
         attn = F.softmax(scores, dim=-1)          # [B,H,N,N]
@@ -158,7 +163,6 @@ class MixtureHeadAttention(nn.Module):
         gate_long = F.softmax(self.head_gate_long(q), dim=-1)     # [B,N,H]
         gate_surv = F.softmax(self.head_gate_surv(q), dim=-1)     # [B,N,H]
 
-        # 逐 head 缩放 → concat
         heads_long = heads * gate_long.unsqueeze(-1)              # [B,N,H,d]
         heads_surv = heads * gate_surv.unsqueeze(-1)              # [B,N,H,d]
 
@@ -202,9 +206,13 @@ def temporal_embedding(batch_size, length, d_model, obs_time):
         Observed/recorded time of each visit
     """
 
-    pe = torch.zeros(batch_size, length, d_model).to('cuda')
+    device = obs_time.device
+    pe = torch.zeros(batch_size, length, d_model, device=device)
     _time = torch.log1p(obs_time).unsqueeze(-1)
-    div_term = torch.exp(torch.arange(0, d_model, 2) * -(math.log(10000.0) / d_model)).reshape(1, 1, -1).to('cuda')
+    div_term = torch.exp(
+        torch.arange(0, d_model, 2, device=device)
+        * -(math.log(10000.0) / d_model)
+    ).reshape(1, 1, -1)
     pe[..., 0::2] = torch.sin(_time * div_term)
     pe[..., 1::2] = torch.cos(_time * div_term)
     # pe = pe * non_pad_mask.unsqueeze(-1)

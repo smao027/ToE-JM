@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-import pickle
 import sys
 import csv
 import os
@@ -233,8 +232,6 @@ def train(train_id,  train_data, vali_id, vali_data, args, fold=None):
             if args.model == "ToE":
                 vali_loss += loss1 + weight*loss2
 
-                
-        
             tokens += token
 
         vali_show = (vali_loss/tokens)

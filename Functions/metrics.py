@@ -5,20 +5,6 @@ from lifelines import KaplanMeierFitter
 
 import os
 
-
-
-def get_integrated(x, times):
-    x = np.asarray(x, dtype=float)
-    times = np.asarray(times, dtype=float)
-
-    mask = ~np.isnan(x)               
-    if mask.sum() < 2:                # 
-        return np.nan
-
-    area = np.trapz(x[mask], times[mask])
-    return area / (times[mask][-1] - times[mask][0])
-
-
 def MSE(y, yhat):
     mse = np.square(y-yhat)
     mse = np.nanmean(mse, axis=1) # average over time
@@ -50,17 +36,13 @@ def brier_fast(preds,events,times,kmf_c,LT,pred_times):
 
 
     G2 = np.repeat((kmf_c.predict(pred_times).to_numpy() / LT_factor).reshape(1,-1),repeats=batch_size,axis=0)
-    #epsilon = 1e-8
 
-    #I will check the NA situation happens. check value of kmf_c, G1 or G2 is 0  kmf_c.predict(pred_times).
-    
-    #B_score = np.mean((w1*preds**2/(G1 + epsilon) + w2*(1-preds)**2/(G2 + epsilon)), axis=0)
     contribution = (w1*preds**2/G1 + w2*(1-preds)**2/G2)
     at_risk_mask = w1+w2 > 0
     contribution = np.where(at_risk_mask, contribution, 0.0)
-    # B_score = np.nanmean(contribution, axis=0)
+
     B_score = np.nansum(contribution, axis = 0)/batch_size
-    # B_score = np.nanmean((w1*preds**2/G1 + w2*(1-preds)**2/G2),axis=0)
+ 
     return B_score
 
 

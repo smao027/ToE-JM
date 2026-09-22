@@ -238,8 +238,8 @@ def train(train_id,  train_data, vali_id, vali_data,  args, fold=None):
                     batch_vali_loss = loss1 + loss2
                 if args.model == "ToE":
                     batch_vali_loss = loss1 + weight*loss2
-        vali_loss += batch_vali_loss
-        tokens += token
+            vali_loss += batch_vali_loss
+            tokens += token
 
         vali_show = (vali_loss/tokens)
         #vali_values[seed,epoch] = vali_show
