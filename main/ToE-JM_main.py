@@ -25,6 +25,7 @@ def data_preprocessing(source, seed, args):
     if source == 'JM':
 
         data, true_df = simulate_JM_base(I=1000, obstime = [0,1,2,3,4,5,6,7,8,9,10], miss_rate=0, opt="none", seed=seed)
+
         data = data[data["obstime"] <= data["time"]].reset_index(drop=True)
 
         I = data['id'].nunique()
@@ -61,9 +62,10 @@ def data_preprocessing(source, seed, args):
         train_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.fit_transform(train_data.loc[:,["Y1","Y2","Y3"]])
         vali_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.transform(vali_data.loc[:,["Y1","Y2","Y3"]])
         test_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.transform(test_data.loc[:,["Y1","Y2","Y3"]])
-        
+        true_df.loc[:, ["true_Y1", "true_Y2", "true_Y3"]] = minmax_scaler.transform(true_df[["true_Y1", "true_Y2", "true_Y3"]].values)
     if source == "ToE":
         data, true_df = simulate_toe_base(I=args.I, miss_rate=0, opt=args.opt, seed=seed,censor_rate = args.censor, visit_type = args.visit_type)
+
         data = data[data["obstime"] <= data["time"]].reset_index(drop=True)
         valid_ids = data['id'].value_counts()
         valid_ids = valid_ids[valid_ids > 1].index  # Only keep IDs with more than one record
@@ -105,7 +107,7 @@ def data_preprocessing(source, seed, args):
         train_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.fit_transform(train_data.loc[:,["Y1","Y2","Y3"]])
         vali_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.transform(vali_data.loc[:,["Y1","Y2","Y3"]])
         test_data.loc[:,["Y1","Y2","Y3"]] = minmax_scaler.transform(test_data.loc[:,["Y1","Y2","Y3"]])
-        
+        true_df.loc[:, ["true_Y1", "true_Y2", "true_Y3"]] = minmax_scaler.transform(true_df[["true_Y1", "true_Y2", "true_Y3"]].values)
     return train_id, train_data, test_id, test_data, vali_id, vali_data, data, true_df
 
 
@@ -244,7 +246,7 @@ def main(args):
     pred_windows = list(range(1, args.pred_steps + 1))
     n_landmarks = len(landmark_times)
     n_windows = len(pred_windows)
-
+    multistep_MSE_array = np.zeros((len(landmark_times), len(pred_windows)))
     AUC_array = np.zeros((n_landmarks, n_windows))
     iAUC_array = np.zeros(n_landmarks)
     true_AUC_array = np.zeros((n_landmarks, n_windows))
@@ -264,7 +266,8 @@ def main(args):
         attn_long_vecs = []
         pred_times = [x+LT for x in pred_windows]
         print(pred_times)
-        pred_times = pred_times
+
+
         # Only keep subjects with survival time > landmark time
         tmp_data = test_data.loc[test_data["time"]>LT,:]
         tmp_id = np.unique(tmp_data["id"].values)
@@ -274,12 +277,17 @@ def main(args):
         tmp_data = tmp_data.loc[tmp_data["obstime"]<=LT,:]
         true_df = true_df.loc[true_df["id"].isin(tmp_id),:]
 
-        true_sub = true_df.loc[true_df["predtime"].isin(pred_times + [LT]), ["id", "predtime", "true_prob"]]
+        true_sub = true_df.loc[true_df["predtime"].isin(pred_times + [LT]), ["id", "predtime", "true_prob", "true_Y1", "true_Y2", "true_Y3"]]
         true_LT = true_sub.loc[true_sub["predtime"] == LT, ["id", "true_prob"]].rename(columns={"true_prob": "true_prob_LT"})
         true_prob_wide = true_sub.pivot_table(index="id", columns="predtime", values="true_prob", aggfunc="first")
         true_prob_full = true_prob_wide.merge(true_LT, on="id", how="left")
         true_prob_tmp = true_prob_full[pred_times].div(true_prob_full["true_prob_LT"], axis=0).fillna(1.0)
         true_prob_tmp_raw = true_prob_full[pred_times].div(true_prob_full["true_prob_LT"], axis=0)
+	
+        true_Y1_wide = true_sub.pivot_table(index="id", columns="predtime", values="true_Y1", aggfunc="first")[pred_times]
+        true_Y2_wide = true_sub.pivot_table(index="id", columns="predtime", values="true_Y2", aggfunc="first")[pred_times]
+        true_Y3_wide = true_sub.pivot_table(index="id", columns="predtime", values="true_Y3", aggfunc="first")[pred_times]
+        true_Y_tensor = torch.stack([torch.tensor(true_Y1_wide.values),torch.tensor(true_Y2_wide.values),torch.tensor(true_Y3_wide.values)], dim=-1).to('cuda')
 
         tmp_long, tmp_base, tmp_mask, e_tmp, t_tmp, obs_time = get_tensors_JM(tmp_data.copy(), d_long = args.d_long, d_base = args.d_base)
         tmp_long = tmp_long.to('cuda')
@@ -366,11 +374,17 @@ def main(args):
                     )
             long_pred = torch.cat((long_pred, long_out), dim=1)
             surv_pred = torch.cat((surv_pred, surv_out), dim=1)
-            
+
             dec_long = torch.cat((dec_long, long_out), dim=1)
             tmp_mask = torch.cat((tmp_mask, mask_T), dim=1)
             obs_time = torch.cat((obs_time, torch.tensor(pt).expand([obs_time.shape[0],1]).to('cuda')),dim=1)
             
+
+        stepwise_mse = torch.mean((long_pred - true_Y_tensor)**2, dim=[0, 2])
+        multistep_MSE_array[LT_index, :] = stepwise_mse.detach().cpu().numpy()
+
+
+
         if args.save_attn and len(attn_surv_vecs) > 0 and len(attn_long_vecs) > 0:
             surv_heat = pad_stack(attn_surv_vecs)
             long_heat = pad_stack(attn_long_vecs)
@@ -458,13 +472,17 @@ def main(args):
         "BS_array": [BS_array.tolist()],
         "iBS_array": [iBS_array.tolist()],
         "true_iBS_array": [true_iBS_array.tolist()],
-        "MSE_list": [long_mse.tolist()]
+        "MSE_list": [long_mse.tolist()], 
+        "multistep_MSE_list": [multistep_MSE_array.tolist()] 
     })
 
     if not os.path.exists(save_path):
         df_metrics.to_csv(save_path, index=False, header=True)
     else:
         df_metrics.to_csv(save_path, index=False, mode='a', header=False)
+
+    print("Evaluation complete. Metrics (lists) appended to:", save_path)
+
 
 
     print("Evaluation complete. Metrics (lists) appended to JM_summary_metrics.csv")

@@ -230,16 +230,18 @@ def simulate_toe_base(
     # data["time"] = last_visit
     true_records = []
     for i in range(I):
-        # 每半年（VISIT_STEP）生成直到 max(Ti, C[i])
         max_time = 15
         full_times = np.arange(0.0, max_time + 1e-8, VISIT_STEP)
-
         for t in full_times:
+            true_Y = eta_long0[i] + betat * float(t)
             true_records.append({
                 "id": i,
                 "obstime": float(t),
                 "predtime": float(t),
-                "true_prob": float(S_i(t, i))
+                "true_prob": float(S_i(t, i)),
+                "true_Y1": float(true_Y[0]),
+                "true_Y2": float(true_Y[1]),
+                "true_Y3": float(true_Y[2])
             })
 
     true_df = pd.DataFrame(true_records)
