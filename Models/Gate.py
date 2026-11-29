@@ -148,7 +148,7 @@ class Decoder_2(nn.Module):
         self.embedding = nn.Sequential(
             nn.Linear(d_long + d_base, d_model),
             nn.ReLU(),
-            nn.Dropout(0.2),
+            nn.Dropout(dropout),
             nn.LayerNorm(d_model),
             nn.Linear(d_model, d_model)
             )
@@ -378,9 +378,7 @@ class Transformer3(nn.Module):
                  d_long,
                  d_base,
                  d_model = 32,
-                 nhead = 4,
-                 n_expert = 4,
-                 d_ff = 64,  
+                 nhead = 4, 
                  num_decoder_layers = 3,
                  dropout = 0.0):
         super().__init__()
